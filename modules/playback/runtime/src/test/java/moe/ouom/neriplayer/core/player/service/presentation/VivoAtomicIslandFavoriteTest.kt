@@ -2,10 +2,10 @@ package moe.ouom.neriplayer.core.player.service.presentation
 
 import android.media.MediaMetadata
 import android.media.Rating
-import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Bundle
 import android.support.v4.media.RatingCompat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
@@ -26,6 +26,7 @@ import org.junit.Test
 import org.mockito.ArgumentMatchers.nullable
 import org.mockito.Mockito.RETURNS_SELF
 import org.mockito.Mockito.`when`
+import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.mockingDetails
@@ -43,12 +44,7 @@ class VivoAtomicIslandFavoriteTest {
     fun `metadata carries vivo support_event bitmask and heart rating`() = runTest {
         val longWrites = mutableListOf<Pair<String, Long>>()
         val ratingWrites = mutableListOf<Pair<String, Rating?>>()
-        mockConstruction(
-            MediaMetadata.Builder::class.java,
-            withSettings().defaultAnswer(RETURNS_SELF),
-        ) { builder, _ ->
-            `when`(builder.build()).thenReturn(mock(MediaMetadata::class.java))
-        }.use { metadataBuilders ->
+        Builders().use { builders ->
             val current = song(1)
             val source = FakeSource(current)
             val owner = owner(source, backgroundScope)
@@ -58,7 +54,7 @@ class VivoAtomicIslandFavoriteTest {
             owner.refreshFavoriteSongKeys()
             owner.updatePlaybackState(force = true, floatingLyricsEnabled = false)
 
-            for (builder in metadataBuilders.constructed()) {
+            for (builder in builders.metadataBuilders()) {
                 for (inv in mockingDetails(builder).invocations) {
                     when (inv.method.name) {
                         "putLong" -> longWrites += (inv.arguments[0] as String) to (inv.arguments[1] as Long)
@@ -76,12 +72,7 @@ class VivoAtomicIslandFavoriteTest {
 
     @Test
     fun `handleRatingFavorite applies change and blocks stale song or uncollectable state`() = runTest {
-        mockConstruction(
-            MediaMetadata.Builder::class.java,
-            withSettings().defaultAnswer(RETURNS_SELF),
-        ) { builder, _ ->
-            `when`(builder.build()).thenReturn(mock(MediaMetadata::class.java))
-        }.use {
+        Builders().use {
             val song1 = song(1)
             val song2 = song(2)
             val source = FakeSource(song1)
@@ -129,7 +120,6 @@ class VivoAtomicIslandFavoriteTest {
         })
         val compat = CompatMediaSessionCallback(carCallback)
 
-        // Rating.newHeartRating 在纯 JVM 单测下依赖 android.jar stub，通过直接调用 CarMediaSessionCallback 校验委托链路
         val heartOn = mock(Rating::class.java)
         `when`(heartOn.ratingStyle).thenReturn(Rating.RATING_HEART)
         `when`(heartOn.isRated).thenReturn(true)
@@ -157,66 +147,75 @@ class VivoAtomicIslandFavoriteTest {
         assertEquals(listOf(true, false), received)
     }
 
-    private fun owner(source: FakeSource, scope: kotlinx.coroutines.CoroutineScope): PlaybackServicePresentationOwner {
+    private fun owner(source: FakeSource, scope: CoroutineScope): PlaybackServicePresentationOwner {
         val port = mock(PlaybackServicePresentationPort::class.java)
         val artwork = mock(PlaybackArtworkOwner::class.java)
-        `when`(artwork.observe(nullable(SongItem::class.java))).thenReturn(PlaybackArtworkSnapshot(null))
-        `when`(artwork.snapshotFor(nullable(SongItem::class.java))).thenReturn(PlaybackArtworkSnapshot(null))
+        doReturn(PlaybackArtworkSnapshot(null, null, null, false, false, false))
+            .`when`(artwork).observe(nullable(SongItem::class.java))
+        doReturn(PlaybackArtworkSnapshot(null, null, null, false, false, false))
+            .`when`(artwork).snapshotFor(nullable(SongItem::class.java))
         return PlaybackServicePresentationOwner(source, port, artwork, scope)
     }
 
-    private fun song(id: Long): SongItem = SongItem(
-        id = id,
-        name = "Song $id",
-        artist = "Artist $id",
-        album = "Album $id",
-        albumId = id,
-        durationMs = 180_000L,
-        coverUrl = null,
-    )
+    private fun song(id: Long): SongItem = SongItem(id, "Song $id", "Artist", "Album", 1, 10_000, null)
 
-    private class FakeSource(var song: SongItem?) : PlaybackServicePresentationSource {
+    private class FakeSource(var song: SongItem) : PlaybackServicePresentationSource {
         var favorites: Set<String> = emptySet()
-        var playlistsReady: Boolean = true
+        var playlistsReady = true
+        var local = false
+        var playerOwnsSong = true
 
-        override fun playback(): PlaybackServicePlaybackSnapshot = PlaybackServicePlaybackSnapshot(
+        override fun playback() = PlaybackServicePlaybackSnapshot(
             song = song,
-            queue = listOfNotNull(song),
-            queueIndex = if (song == null) -1 else 0,
-            playerSongPresent = song != null,
+            playerSongPresent = playerOwnsSong,
             playerPositionMs = 0L,
             roomPositionMs = 0L,
             buffering = false,
-            enginePlaying = true,
-            playbackControlPlaying = true,
+            transportActive = false,
+            enginePlaying = false,
             roomPlaying = false,
+            playbackControlPlaying = false,
             audioRouteMuted = false,
             playbackSpeed = 1f,
-            transportActive = true,
+            queue = listOf(song),
+            queueIndex = 0,
         )
 
-        override fun metadata(): PlaybackServiceMetadataInputs = PlaybackServiceMetadataInputs(
-            payload = ExternalBluetoothLyricPayload(song = song),
-            audioDeviceType = null,
-            forceSendLyrics = false,
-            bluetoothOutputConnected = false,
-            album = song?.album,
-            colorOsLyricsEnabled = false,
-            colorOsLyricInfo = null,
-            bluetoothTranslationEnabled = false,
-        )
-
-        override fun timer(): PlaybackServiceTimerSnapshot = PlaybackServiceTimerSnapshot(
-            state = SleepTimerState(),
-            remaining = "",
-        )
-
-        override fun localPlaylistsReady(): Boolean = playlistsReady
-        override fun favoriteSongKeys(): Set<String> = favorites
-        override fun isLocalSong(song: SongItem): Boolean = false
+        override fun metadata() = PlaybackServiceMetadataInputs(ExternalBluetoothLyricPayload(), null, false)
+        override fun timer() = PlaybackServiceTimerInputs(SleepTimerState(), "")
+        override fun favoriteSongKeys() = favorites
+        override fun localPlaylistsReady() = playlistsReady
+        override fun isLocalSong(song: SongItem) = local
         override fun shareUrl(song: SongItem): String? = null
-        override fun bluetoothMetadataModes() = kotlinx.coroutines.flow.emptyFlow<moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode>()
-        override fun playbackModes() = kotlinx.coroutines.flow.emptyFlow<PlaybackServiceModes>()
         override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = Unit
+    }
+
+    private class Builders : AutoCloseable {
+        private val metadata = mockConstruction(
+            MediaMetadata.Builder::class.java,
+            withSettings().defaultAnswer(RETURNS_SELF),
+        ) { builder, _ ->
+            `when`(builder.build()).thenReturn(mock(MediaMetadata::class.java))
+        }
+        private val states = mockConstruction(
+            PlaybackState.Builder::class.java,
+            withSettings().defaultAnswer(RETURNS_SELF),
+        ) { builder, _ ->
+            `when`(builder.build()).thenReturn(mock(PlaybackState::class.java))
+        }
+        private val customActions = mockConstruction(
+            PlaybackState.CustomAction.Builder::class.java,
+            withSettings().defaultAnswer(RETURNS_SELF),
+        ) { builder, _ ->
+            `when`(builder.build()).thenReturn(mock(PlaybackState.CustomAction::class.java))
+        }
+
+        fun metadataBuilders(): List<MediaMetadata.Builder> = metadata.constructed()
+
+        override fun close() {
+            customActions.close()
+            states.close()
+            metadata.close()
+        }
     }
 }
