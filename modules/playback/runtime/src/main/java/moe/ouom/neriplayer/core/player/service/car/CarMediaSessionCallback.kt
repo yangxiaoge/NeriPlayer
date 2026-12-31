@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.service.car
 
 import android.content.Intent
+import android.media.Rating
 import android.media.session.MediaSession
 import android.os.Bundle
 import android.view.KeyEvent
@@ -25,6 +26,7 @@ internal interface CarMediaSessionControlPort {
     fun seek(positionMs: Long)
     fun seekBy(deltaMs: Long)
     fun customAction(action: String, extras: Bundle?)
+    fun setFavorite(favorite: Boolean) {}
     fun changePlaybackMode(command: CarPlaybackModeCommand)
     /** 与通知栏播放按钮一致的"正在播放"判定，线控单击据此切换播放/暂停 */
     fun isPlaybackActive(): Boolean
@@ -160,6 +162,15 @@ internal class CarMediaSessionCallback(
         NPLogger.d(TAG, "media session custom action: $action")
         val modeCommand = CarPlaybackModeCommand.fromCustomAction(action)
         if (modeCommand != null) port.changePlaybackMode(modeCommand) else port.customAction(action, extras)
+    }
+
+    override fun onSetRating(rating: Rating) {
+        if (rating.ratingStyle != Rating.RATING_HEART || !rating.isRated) return
+        val target = rating.hasHeart()
+        port.runWhenReady("media_session_set_rating") {
+            NPLogger.d(TAG, "media session command: set heart rating=$target")
+            port.setFavorite(target)
+        }
     }
 
     override fun onSetShuffleEnabled(enabled: Boolean) = port.runWhenReady("media_session_set_shuffle") {

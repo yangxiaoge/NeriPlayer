@@ -119,7 +119,6 @@ internal fun LazyListScope.settingsAboutPageItems(
     }
     miuixSettingsSectionCardItem("About:update") {
         SettingsAboutIconEntry()
-        SettingsAboutUpdateEntry()
     }
     item(key = "About:build-title") { MiuixSettingsSectionIntro(stringResource(R.string.about_section_build)) }
     miuixSettingsSectionCardItem("About:build") {

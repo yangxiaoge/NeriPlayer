@@ -1211,9 +1211,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             canShowGlobalDialogs = externalStartupDialogsAvailable &&
                 appGlobalDialogVisible,
             onLanguageChanged = onLanguageChanged,
-            // 更新提醒出现在应用就绪之后，放进应用主题才能用上用户的主题色和界面风格
+            // 定制包使用白名单包名与个人签名，不触发上游官方更新弹窗
             themedOverlay = {
-                StartupAppUpdatePrompt(canShowDialog = appUpdatePromptAllowed)
                 ModProposalHost()
                 ModAskHost()
                 ModMenuOverlay()

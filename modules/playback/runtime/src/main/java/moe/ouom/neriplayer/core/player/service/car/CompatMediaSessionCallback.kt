@@ -4,8 +4,10 @@
 package moe.ouom.neriplayer.core.player.service.car
 
 import android.content.Intent
+import android.media.Rating
 import android.media.session.MediaSession
 import android.os.Bundle
+import android.support.v4.media.RatingCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.media3.common.Player
@@ -46,6 +48,19 @@ internal class CompatMediaSessionCallback(
     override fun onPrepareFromSearch(query: String, extras: Bundle?) = delegate.onPrepareFromSearch(query, extras)
 
     override fun onCustomAction(action: String, extras: Bundle?) = delegate.onCustomAction(action, extras)
+
+    override fun onSetRating(rating: RatingCompat?) {
+        forwardHeartRating(rating)
+    }
+
+    override fun onSetRating(rating: RatingCompat?, extras: Bundle?) {
+        forwardHeartRating(rating)
+    }
+
+    private fun forwardHeartRating(rating: RatingCompat?) {
+        if (rating == null || rating.ratingStyle != RatingCompat.RATING_HEART || !rating.isRated) return
+        delegate.onSetRating(Rating.newHeartRating(rating.hasHeart()))
+    }
 
     override fun onSetShuffleMode(shuffleMode: Int) {
         shuffleEnabledFromSession(shuffleMode)?.let { modes?.onSetShuffleEnabled(it) }

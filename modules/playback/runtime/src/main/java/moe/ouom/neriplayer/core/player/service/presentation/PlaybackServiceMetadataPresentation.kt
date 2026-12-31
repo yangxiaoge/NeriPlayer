@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.service.artwork.PlaybackArtworkSnapshot
 import moe.ouom.neriplayer.core.player.service.notification.serviceNotificationTitle
 import android.graphics.Bitmap
 import android.media.MediaMetadata
+import android.media.Rating
 import android.os.Parcel
 import androidx.core.graphics.scale
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
@@ -21,6 +22,11 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
 import moe.ouom.neriplayer.core.player.service.car.UCAR_METADATA_COLLECT_STATE
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaIds
 import java.util.IdentityHashMap
+
+/** vivo 原子随身听通用协议支持位：基础播控(0x07) + 进度拖动(0x10) + 收藏爱心(0x40) */
+internal const val VIVO_MUSIC_WIDGET_SUPPORT_EVENT_KEY = "vivomusicmix.media.metadata.support_event"
+internal const val VIVO_MUSIC_WIDGET_SUPPORT_EVENT_BASE = 0x07L or 0x10L
+internal const val VIVO_MUSIC_WIDGET_SUPPORT_EVENT_FAVORITE = VIVO_MUSIC_WIDGET_SUPPORT_EVENT_BASE or 0x40L
 
 private const val COLOR_OS_METADATA_MAX_BYTES = 512 * 1024
 private val COLOR_OS_METADATA_ARTWORK_DIMENSIONS = intArrayOf(256, 128)
@@ -187,6 +193,7 @@ internal fun serviceMediaMetadata(
     addOptionalDescription(builder, snapshot.displayDescription)
     addArtworkUri(builder, snapshot.artworkUri)
     addUcarCollectState(builder, snapshot.ucarCollectState)
+    addHeartRatingAndVivoSupport(builder, snapshot.ucarCollectState)
     val baseline = builder.build()
     val lyricInfo = snapshot.colorOsLyricInfo ?: return baseline
     val candidate = builder.putString("lyricInfo", lyricInfo)
@@ -263,6 +270,19 @@ private fun addOptionalDescription(builder: MediaMetadata.Builder, description: 
 /** UCar 车联宿主按这个键是否存在决定要不要显示收藏按钮，不能收藏时不写入 */
 private fun addUcarCollectState(builder: MediaMetadata.Builder, collectState: String?) {
     if (collectState != null) builder.putString(UCAR_METADATA_COLLECT_STATE, collectState)
+}
+
+/** 写入 HeartRating 与 vivo 原子岛/原子随身听支持位，仅在当前曲目允许外部收藏时开放 0x40 收藏位 */
+private fun addHeartRatingAndVivoSupport(builder: MediaMetadata.Builder, collectState: String?) {
+    val canCollect = collectState != null
+    val isFavorite = collectState == "1"
+    val rating = Rating.newHeartRating(isFavorite)
+    builder.putRating(MediaMetadata.METADATA_KEY_USER_RATING, rating)
+    builder.putRating(MediaMetadata.METADATA_KEY_RATING, rating)
+    builder.putLong(
+        VIVO_MUSIC_WIDGET_SUPPORT_EVENT_KEY,
+        if (canCollect) VIVO_MUSIC_WIDGET_SUPPORT_EVENT_FAVORITE else VIVO_MUSIC_WIDGET_SUPPORT_EVENT_BASE,
+    )
 }
 
 private fun addArtworkUri(builder: MediaMetadata.Builder, artworkUri: String?) {

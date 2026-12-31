@@ -119,7 +119,7 @@ android {
     println("buildUUID: $buildUUID" + localIdentity?.let { ", debug: ${it.uuid}" }.orEmpty())
 
     defaultConfig {
-        applicationId = "moe.ouom.neriplayer"
+        applicationId = "com.luna.music"
         val inviteScheme = "neriplayer"
         manifestPlaceholders["listenTogetherInviteScheme"] = inviteScheme
         buildConfigField("String", "LISTEN_TOGETHER_INVITE_SCHEME", "\"$inviteScheme\"")

@@ -125,6 +125,7 @@ internal fun mediaSessionPlaybackActions(): Long =
         PlaybackState.ACTION_PREPARE_FROM_MEDIA_ID or
         PlaybackState.ACTION_PREPARE_FROM_SEARCH or
         PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM or
+        PlaybackState.ACTION_SET_RATING or
         // 系统没有随机和循环的操作位，支持库控制器按这两位判断能不能设置
         PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE or
         PlaybackStateCompat.ACTION_SET_REPEAT_MODE
@@ -645,6 +646,15 @@ internal class PlaybackServicePresentationOwner(
         val playback = source.playback()
         val song = playback.song?.takeIf { playback.playerSongPresent } ?: return
         resolveUcarCollectTarget(song, extras)?.let { setFavorite(song, it) }
+    }
+
+    /** 系统媒体控制器（如 vivo 原子岛）发来的爱心评级请求，仅对当前已发布收藏态的曲目生效 */
+    fun handleRatingFavorite(favorite: Boolean, setFavorite: (SongItem, Boolean) -> Unit) {
+        val playback = source.playback()
+        val song = playback.song?.takeIf { playback.playerSongPresent } ?: return
+        if (song.stableKey() != ucarCollectSongKey || !canToggleFavorite(song)) return
+        if (isFavoriteSong(song) == favorite) return
+        setFavorite(song, favorite)
     }
 
     /**

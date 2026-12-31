@@ -26,6 +26,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.MediaMetadata
+import android.media.Rating
 import android.net.Uri
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -200,6 +201,7 @@ internal class AndroidPlaybackServicePresentationPort(
         compatSession = MediaSessionCompat.fromMediaSession(context, session)
             .apply { setCallback(CompatMediaSessionCallback(callback)) }
         session.setPlaybackToLocal(audioAttributes)
+        session.setRatingType(Rating.RATING_HEART)
         setPlaybackState(initialMediaSessionPlaybackState())
         session.registerMediaButtonReceiver(context)
         session.registerSessionActivity()
